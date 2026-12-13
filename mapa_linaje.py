@@ -29,13 +29,13 @@ def generar_mapa_multinivel(ruta_carpetas, archivo_salida="index.html"):
     # NIVEL 3 → NIVEL 4: Macro proceso a Lista de libros 
     
     libros_de_trabajo = {
-        "VENTAS": ["Reporte Comercial", "Seguimiento Diario", "Avance de Meta Mensual"],
-        "INVENTARIO": ["Radiografia de SKUs", "Rotacion de Inventario"],
+        "VENTAS": ["Tablero de Ingresos", "Pulso de Tiendas", "Cumplimiento de Objetivos"],
+        "INVENTARIO": ["Salud del Catalogo", "Dias de Cobertura"],
     }
 
     # Opcion 2: Script SQL -> lista de libros (usar el nombre exacto del archivo .sql)
     scripts_a_reportes = {
-        "concurso_retail.sql": ["Reporte de Concurso Retail"],
+        "ranking_tiendas.sql": ["Ranking de Tiendas"],
     }
 
     # NIVEL 2 -> NIVEL 3: Script -> Macro proceso (palabra clave en el nombre del archivo)
