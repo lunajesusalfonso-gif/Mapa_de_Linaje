@@ -1,24 +1,53 @@
 import os
 import re
+
+import sqlglot
 from pyvis.network import Network
+from sqlglot import exp
+from sqlglot.errors import SqlglotError
 
 # =================================================================
 # 1. EXTRACCIÓN Y LIMPIEZA DE NOMBRES
 # =================================================================
-def extraer_tablas_limpio(contenido_sql):
+# Tablas del sistema que no aportan al linaje (DUMMY es la tabla de una fila de SAP HANA)
+TABLAS_IGNORADAS = {"DUMMY"}
+
+
+def _normalizar_nombre(nombre):
+    """Deja solo el objeto: 'paquete/VISTA' y 'esquema.tabla' pasan a 'VISTA' y 'TABLA'."""
+    nombre = nombre.replace('"', '').split('/')[-1]
+    return nombre.split('.')[-1].strip().upper()
+
+
+def _extraer_con_parser(contenido_sql):
+    """Recorre el árbol del SQL. Distingue una tabla real de una CTE y omite comentarios y textos."""
     tablas = set()
-    patron = re.compile(r'\b(?:FROM|JOIN)\s+([\"a-zA-Z0-9_\.\-\/]+)', re.IGNORECASE)
-    coincidencias = patron.findall(contenido_sql)
-    for item in coincidencias:
-        nombre = item.replace('"', '')
-        if '/' in nombre:
-            nombre = nombre.split('/')[-1]
-        elif '.' in nombre:
-            nombre = nombre.split('.')[-1]
-        nombre_final = nombre.upper().strip()
-        if nombre_final and not nombre_final.startswith('(') and len(nombre_final) > 2:
-            tablas.add(nombre_final)
+    for sentencia in sqlglot.parse(contenido_sql):
+        if sentencia is None:
+            continue
+        ctes = {cte.alias.upper() for cte in sentencia.find_all(exp.CTE)}
+        for tabla in sentencia.find_all(exp.Table):
+            # Con esquema (dwh.ventas) es una tabla real aunque exista una CTE con ese nombre
+            if tabla.db or tabla.name.upper() not in ctes:
+                tablas.add(_normalizar_nombre(tabla.name))
     return tablas
+
+
+def _extraer_con_regex(contenido_sql):
+    """Respaldo para sintaxis propia de un motor que el parser no reconoce."""
+    sql = re.sub(r"/\*.*?\*/|--[^\n]*", " ", contenido_sql, flags=re.DOTALL)
+    ctes = {c.upper() for c in re.findall(r'(?:\bWITH|,)\s*"?(\w+)"?\s+AS\s*\(', sql, re.IGNORECASE)}
+    nombres = re.findall(r'\b(?:FROM|JOIN)\s+((?:"[^"]+"|[\w\-/]+)(?:\.(?:"[^"]+"|[\w\-/]+))*)', sql, re.IGNORECASE)
+    return {_normalizar_nombre(n) for n in nombres if "." in n or n.replace('"', '').upper() not in ctes}
+
+
+def extraer_tablas_limpio(contenido_sql):
+    """Devuelve el conjunto de tablas fuente de un script, sin CTE ni tablas del sistema."""
+    try:
+        tablas = _extraer_con_parser(contenido_sql)
+    except SqlglotError:
+        tablas = _extraer_con_regex(contenido_sql)
+    return {t for t in tablas if t} - TABLAS_IGNORADAS
 
 # =================================================================
 # 2. GENERADOR DE MAPA
@@ -50,7 +79,7 @@ def generar_mapa_multinivel(ruta_carpetas, archivo_salida="index.html"):
         print(f"ERROR: No existe la ruta {ruta_carpetas}")
         return
 
-    archivos_sql = [f for f in os.listdir(ruta_carpetas) if f.endswith('.sql')]
+    archivos_sql = sorted(f for f in os.listdir(ruta_carpetas) if f.lower().endswith('.sql'))
 
     # Helper para agregar un libro y su arista sin duplicados
     def conectar_a_libro(origen, libro):
@@ -76,7 +105,7 @@ def generar_mapa_multinivel(ruta_carpetas, archivo_salida="index.html"):
             net.add_node(archivo, label=archivo, color="#00d4ff", shape="dot", size=25, font={'size': 14})
 
             # NIVEL 1: Nodos de Tabla 
-            for tabla in tablas:
+            for tabla in sorted(tablas):
                 net.add_node(tabla, label=tabla, color="#7115fa", shape="database", size=20, font={'size': 12})
                 net.add_edge(tabla, archivo, color="#475569", width=1.5)
 

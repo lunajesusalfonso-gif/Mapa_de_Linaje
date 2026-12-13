@@ -23,14 +23,15 @@ En equipos de BI es común que nadie sepa con certeza qué reportes se rompen si
 
 | Nivel | Nodo | Forma | Cómo se obtiene |
 |---|---|---|---|
-| 1 | Tabla fuente | base de datos (morado) | Expresión regular sobre `FROM` / `JOIN` del SQL |
+| 1 | Tabla fuente | base de datos (morado) | Parser SQL (`sqlglot`) sobre cada script |
 | 2 | Script SQL | círculo (cian) | Cada archivo `.sql` de la carpeta |
 | 3 | Macro proceso | estrella (verde) | Reglas por palabra clave en el nombre del script |
 | 4 | Libro de trabajo | cuadrado (naranja) | Diccionario macro proceso → reportes, o script → reportes |
 
 ## Características
 
-- Extracción de tablas con `re`, normalizando esquemas, comillas y rutas.
+- Extracción de tablas con `sqlglot`: distingue tablas reales de CTE y omite comentarios, textos y la tabla `DUMMY` de SAP HANA.
+- Respaldo con expresiones regulares para sintaxis que el parser no reconoce, como los `PLACEHOLDER` de SAP HANA.
 - Grafo dirigido e interactivo con [pyvis](https://pyvis.readthedocs.io/) (zoom, arrastre, tooltips).
 - Interfaz personalizada inyectada en el HTML: encabezado, contadores por nivel, leyenda y botones de control.
 - HTML autocontenido, sin dependencias externas de JavaScript.
@@ -42,6 +43,7 @@ En equipos de BI es común que nadie sepa con certeza qué reportes se rompen si
 ├── mapa_linaje.py       # Script principal
 ├── sql_ejemplo/         # Scripts SQL ficticios para la demo
 ├── index.html           # Mapa generado (publicado con GitHub Pages)
+├── tests/               # Pruebas de la extracción de tablas
 ├── requirements.txt     # Dependencias
 └── README.md
 ```
@@ -54,23 +56,29 @@ python mapa_linaje.py                      # usa la carpeta sql_ejemplo
 python mapa_linaje.py ruta/a/mis_sql -o mapa.html
 ```
 
+Pruebas:
+
+```bash
+python -m pytest
+```
+
 Abre el HTML resultante en cualquier navegador. Las reglas de negocio (`reglas_negocio`, `libros_de_trabajo`, `scripts_a_reportes`) se editan al inicio de `generar_mapa_multinivel`.
 
 ## Aprendizajes
 
-- Parseo de SQL con expresiones regulares y sus límites (subconsultas, CTE, alias).
+- Límites de las expresiones regulares para leer SQL (CTE, comentarios, alias) y por qué conviene un parser.
 - Modelado de dependencias como un grafo dirigido por niveles.
 - Generación y personalización de visualizaciones HTML desde Python.
 
 ## Mejoras futuras
 
-- Parser SQL real (por ejemplo `sqlglot`) para detectar columnas y CTE.
+- Linaje a nivel columna, no solo tabla.
 - Leer reglas de negocio desde un archivo YAML/JSON en lugar de diccionarios en el código.
 - Resaltar el impacto aguas abajo al seleccionar una tabla.
 
 ## Tecnologías
 
-Python · pyvis / vis-network · expresiones regulares · HTML + CSS
+Python · sqlglot · pyvis / vis-network · pytest · HTML + CSS
 
 ## Autor
 
